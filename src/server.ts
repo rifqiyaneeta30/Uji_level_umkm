@@ -16,6 +16,10 @@ const JWT_SECRET = process.env.JWT_SECRET || 'umkm_uji_level';
 app.use(cors());
 app.use(express.json());
 
+app.get('/', (req: Request, res: Response) => {
+    res.json({ message: 'API UMKM Kuliner Berjalan Lancar di Vercel' });
+});
+
 const upload = multer({ storage: multer.memoryStorage() });
 interface AuthRequest extends Request {
     user?: any;
