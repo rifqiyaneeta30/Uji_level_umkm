@@ -1,0 +1,114 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+class ApiService {
+  static const String _userIdKey = 'user_id';
+  static const String _currentUserId = 'current';
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://10.82.4.248:3000',
+  );
+  static const Duration _requestTimeout = Duration(seconds: 15);
+
+  static Future<Map<String, dynamic>> register(
+    String username,
+    String email,
+    String password,
+    String role,
+  ) async {
+    final response = await http
+        .post(
+          Uri.parse('$baseUrl/register'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'username': username,
+            'email': email,
+            'password': password,
+            'role': role,
+          }),
+        )
+        .timeout(_requestTimeout);
+
+    return {
+      'statusCode': response.statusCode,
+      'body': jsonDecode(response.body),
+    };
+  }
+
+  static Future<Map<String, dynamic>> login(
+    String email,
+    String password,
+    String role,
+  ) async {
+    final response = await http
+        .post(
+          Uri.parse('$baseUrl/login'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'email': email,
+            'password': password,
+            'role': role,
+          }),
+        )
+        .timeout(_requestTimeout);
+
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('token', data['token']);
+      await prefs.setString('username', data['user']['username']);
+      await prefs.setString(_userIdKey, data['user']['id'].toString());
+    }
+
+    return {
+      'statusCode': response.statusCode,
+      'body': jsonDecode(response.body),
+    };
+  }
+
+  static Future<List<dynamic>> getCategories() async {
+    final response = await http.get(Uri.parse('$baseUrl/categories'));
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body);
+      return data['data'];
+    } else {
+      throw Exception('Gagal memuat kategori');
+    }
+  }
+
+  static Future<Map<String, dynamic>> uploadProfilePhoto(File imageFile) async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('token');
+
+    var request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/profile/upload-photo'),
+    );
+    request.headers['Authorization'] = 'Bearer $token';
+    request.files.add(
+      await http.MultipartFile.fromPath('photo', imageFile.path),
+    );
+
+    var streamedResponse = await request.send();
+    var response = await http.Response.fromStream(streamedResponse);
+    final body = jsonDecode(response.body);
+
+    if (response.statusCode == 200 && body['profile_picture_url'] is String) {
+      final userId = prefs.getString(_userIdKey) ?? _currentUserId;
+      await prefs.setString(
+        'profile_picture_$userId',
+        body['profile_picture_url'] as String,
+      );
+    }
+
+    return {'statusCode': response.statusCode, 'body': body};
+  }
+
+  static Future<String?> getProfilePictureUrl() async {
+    final prefs = await SharedPreferences.getInstance();
+    final userId = prefs.getString(_userIdKey) ?? _currentUserId;
+    return prefs.getString('profile_picture_$userId');
+  }
+}
