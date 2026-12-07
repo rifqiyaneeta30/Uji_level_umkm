@@ -130,6 +130,24 @@ app.get('/categories', (req: Request, res: Response): any => {
     });
 });
 
+app.get('/menus', (req: Request, res: Response): any => {
+    const query = `
+        SELECT menus.*, categories.name AS category_name
+        FROM menus
+        LEFT JOIN categories ON categories.id = menus.category_id
+        ORDER BY menus.id
+    `;
+    db.query(query, (err, results: any) => {
+        if (err) {
+            return res.status(500).json({ error: err.message });
+        }
+        res.json({
+            message: 'Berhasil mengambil semua data menu!',
+            data: results
+        });
+    });
+});
+
 app.post('/profile/upload-photo', verifyToken, upload.single('photo'), async (req: AuthRequest, res: Response): Promise<any> => {
     try {
         const userId = req.user.id;

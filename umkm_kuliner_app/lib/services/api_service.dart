@@ -8,7 +8,7 @@ class ApiService {
   static const String _currentUserId = 'current';
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://10.82.4.248:3000',
+    defaultValue: 'https://uji-level-umkm-26.vercel.app/',
   );
   static const Duration _requestTimeout = Duration(seconds: 15);
 
