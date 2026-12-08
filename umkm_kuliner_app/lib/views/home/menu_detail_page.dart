@@ -48,10 +48,9 @@ class _MenuDetailPageState extends State<MenuDetailPage> {
         widget.menu['desc']?.toString() ??
         widget.menu['description']?.toString() ??
         'Deskripsi menu belum tersedia.';
-    final String imageUrl =
+    final String? rawImageUrl =
         widget.menu['image']?.toString() ??
-        widget.menu['image_url']?.toString() ??
-        'https://via.placeholder.com/400';
+        widget.menu['image_url']?.toString();
 
     return Scaffold(
       appBar: AppBar(
@@ -63,21 +62,32 @@ class _MenuDetailPageState extends State<MenuDetailPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Image.network(
-              imageUrl,
-              width: double.infinity,
-              height: 250,
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) => Container(
-                height: 250,
-                color: Colors.grey[300],
-                child: const Icon(
-                  Icons.broken_image,
-                  size: 50,
-                  color: Colors.grey,
-                ),
-              ),
-            ),
+            rawImageUrl == null || rawImageUrl.trim().isEmpty
+                ? Container(
+                    width: double.infinity,
+                    height: 250,
+                    color: Colors.grey[300],
+                    child: const Icon(
+                      Icons.image_not_supported_outlined,
+                      size: 50,
+                      color: Colors.grey,
+                    ),
+                  )
+                : Image.network(
+                    rawImageUrl,
+                    width: double.infinity,
+                    height: 250,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => Container(
+                      height: 250,
+                      color: Colors.grey[300],
+                      child: const Icon(
+                        Icons.broken_image,
+                        size: 50,
+                        color: Colors.grey,
+                      ),
+                    ),
+                  ),
             Padding(
               padding: const EdgeInsets.all(16.0),
               child: Column(

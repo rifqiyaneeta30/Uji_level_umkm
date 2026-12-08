@@ -294,7 +294,7 @@ class _HomePageState extends State<HomePage> {
                     gridDelegate:
                         const SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: 2,
-                          childAspectRatio: 0.75,
+                          childAspectRatio: 0.68,
                           crossAxisSpacing: 12,
                           mainAxisSpacing: 12,
                         ),
@@ -367,22 +367,7 @@ class _HomePageState extends State<HomePage> {
               ),
               child: Stack(
                 children: [
-                  Image.network(
-                    menu.imageUrl,
-                    height: 110,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) => Container(
-                      height: 110,
-                      color: Colors.grey[200],
-                      child: const Center(
-                        child: Icon(
-                          Icons.image_not_supported_outlined,
-                          color: Colors.grey,
-                        ),
-                      ),
-                    ),
-                  ),
+                  _menuImage(menu.imageUrl),
                   if (_isAdmin)
                     Positioned(
                       top: 4,
@@ -481,6 +466,33 @@ class _HomePageState extends State<HomePage> {
         constraints: const BoxConstraints.tightFor(width: 34, height: 34),
         padding: EdgeInsets.zero,
         visualDensity: VisualDensity.compact,
+      ),
+    );
+  }
+
+  Widget _menuImage(String imageUrl) {
+    if (imageUrl.trim().isEmpty) {
+      return Container(
+        height: 110,
+        width: double.infinity,
+        color: Colors.grey[200],
+        child: const Center(
+          child: Icon(Icons.image_not_supported_outlined, color: Colors.grey),
+        ),
+      );
+    }
+
+    return Image.network(
+      imageUrl,
+      height: 110,
+      width: double.infinity,
+      fit: BoxFit.cover,
+      errorBuilder: (context, error, stackTrace) => Container(
+        height: 110,
+        color: Colors.grey[200],
+        child: const Center(
+          child: Icon(Icons.image_not_supported_outlined, color: Colors.grey),
+        ),
       ),
     );
   }

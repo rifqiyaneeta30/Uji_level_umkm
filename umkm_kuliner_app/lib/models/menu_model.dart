@@ -25,7 +25,7 @@ class Menu {
       price: _asInt(json['price']),
       categoryId: _asInt(json['category_id']),
       categoryName: json['category_name']?.toString() ?? '',
-      imageUrl: json['image_url']?.toString() ?? '',
+      imageUrl: (json['image_url'] ?? json['image'])?.toString() ?? '',
     );
   }
 
@@ -43,6 +43,7 @@ class Menu {
 
   static int _asInt(dynamic value) {
     if (value is num) return value.toInt();
-    return int.tryParse(value?.toString() ?? '') ?? 0;
+    final text = value?.toString() ?? '';
+    return int.tryParse(text) ?? double.tryParse(text)?.toInt() ?? 0;
   }
 }

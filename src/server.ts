@@ -165,7 +165,7 @@ app.get('/categories', (req: Request, res: Response): any => {
 
 app.get('/menus', (req: Request, res: Response): any => {
     const query = `
-        SELECT menus.*, categories.name AS category_name
+        SELECT menus.*, menus.image AS image_url, categories.name AS category_name
         FROM menus
         LEFT JOIN categories ON categories.id = menus.category_id
         ORDER BY menus.id
@@ -193,7 +193,7 @@ app.post('/menus', verifyToken, requireAdmin, upload.single('photo'), async (req
         }
 
         const imageUrl = await uploadMenuImage(req.file);
-        const query = 'INSERT INTO menus (name, description, price, category_id, image_url) VALUES (?, ?, ?, ?, ?)';
+        const query = 'INSERT INTO menus (name, description, price, category_id, image) VALUES (?, ?, ?, ?, ?)';
         db.query(query, [menu.name, menu.description, menu.price, menu.categoryId, imageUrl], (err, result: any) => {
             if (err) {
                 return res.status(500).json({ error: err.message });
@@ -223,7 +223,7 @@ app.put('/menus/:id', verifyToken, requireAdmin, upload.single('photo'), async (
         const imageUrl = await uploadMenuImage(req.file);
         const query = `
             UPDATE menus
-            SET name = ?, description = ?, price = ?, category_id = ?, image_url = COALESCE(?, image_url)
+            SET name = ?, description = ?, price = ?, category_id = ?, image = COALESCE(?, image)
             WHERE id = ?
         `;
         db.query(query, [menu.name, menu.description, menu.price, menu.categoryId, imageUrl, menuId], (err, result: any) => {
