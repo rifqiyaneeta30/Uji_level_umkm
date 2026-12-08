@@ -85,7 +85,10 @@ app.post('/register', async (req: Request, res: Response): Promise<any> => {
         const query = 'INSERT INTO users (username, email, password, role) VALUES (?, ?, ?, ?)';
         db.query(query, [username, email, hashedPassword, role], (err, result: any) => {
             if (err) {
-                return res.status(500).json({ error: err.message });
+                if (err.code === 'ER_DUP_ENTRY') {
+                    return res.status(409).json({ message: 'Email atau username sudah terdaftar!' });
+                }
+                return res.status(500).json({ message: 'Registrasi gagal. Silakan coba lagi.' });
             }
             res.status(201).json({ message: 'Registrasi berhasil!', userId: result.insertId });
         });

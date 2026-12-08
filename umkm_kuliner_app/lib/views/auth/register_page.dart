@@ -55,7 +55,9 @@ class _RegisterPageState extends State<RegisterPage> {
         );
         Navigator.pop(context); // Kembali ke halaman login
       } else {
-        final errorMessage = response['body']['message'] ?? 'Registrasi Gagal!';
+        final body = response['body'] as Map<String, dynamic>;
+        final errorMessage =
+            body['message'] ?? body['error'] ?? 'Registrasi Gagal!';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(errorMessage), backgroundColor: Colors.orange),
         );
