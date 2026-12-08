@@ -61,13 +61,40 @@ const getMenuInput = (body: any): { name: string; description: string; price: nu
     return { name, description, price, categoryId };
 };
 
+const getImageMimeType = (file: Express.Multer.File): string | null => {
+    const buffer = file.buffer;
+    if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+        return 'image/jpeg';
+    }
+    if (buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
+        return 'image/png';
+    }
+    if (buffer.length >= 6 && ['GIF87a', 'GIF89a'].includes(buffer.subarray(0, 6).toString('ascii'))) {
+        return 'image/gif';
+    }
+    if (buffer.length >= 12 && buffer.subarray(0, 4).toString('ascii') === 'RIFF' && buffer.subarray(8, 12).toString('ascii') === 'WEBP') {
+        return 'image/webp';
+    }
+    if (buffer.length >= 2 && buffer.subarray(0, 2).toString('ascii') === 'BM') {
+        return 'image/bmp';
+    }
+    if (file.mimetype.startsWith('image/')) {
+        return file.mimetype;
+    }
+    return null;
+};
+
 const uploadMenuImage = async (file?: Express.Multer.File): Promise<string | null> => {
     if (!file) {
         return null;
     }
 
+    const mimeType = getImageMimeType(file);
+    if (!mimeType) {
+        throw new Error('File harus berupa gambar!');
+    }
     const b64 = Buffer.from(file.buffer).toString('base64');
-    const dataURI = `data:${file.mimetype};base64,${b64}`;
+    const dataURI = `data:${mimeType};base64,${b64}`;
     const uploadResponse = await cloudinary.uploader.upload(dataURI, {
         folder: 'umkm_menus'
     });
@@ -185,7 +212,7 @@ app.get('/menus', (req: Request, res: Response): any => {
 });
 
 app.post('/menus', verifyToken, requireAdmin, upload.single('photo'), async (req: AuthRequest, res: Response): Promise<any> => {
-    if (req.file && !req.file.mimetype.startsWith('image/')) {
+    if (req.file && !getImageMimeType(req.file)) {
         return res.status(400).json({ message: 'File harus berupa gambar!' });
     }
 
@@ -212,7 +239,7 @@ app.post('/menus', verifyToken, requireAdmin, upload.single('photo'), async (req
 });
 
 app.put('/menus/:id', verifyToken, requireAdmin, upload.single('photo'), async (req: AuthRequest, res: Response): Promise<any> => {
-    if (req.file && !req.file.mimetype.startsWith('image/')) {
+    if (req.file && !getImageMimeType(req.file)) {
         return res.status(400).json({ message: 'File harus berupa gambar!' });
     }
 
