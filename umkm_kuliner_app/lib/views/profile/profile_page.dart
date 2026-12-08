@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../services/api_service.dart';
+import '../auth/login_page.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -14,15 +15,44 @@ class _ProfilePageState extends State<ProfilePage> {
   File? _imageFile;
   String? _profilePictureUrl;
   bool _isLoading = false;
+  String _username = 'Pengguna';
+  String _email = '';
+  String _role = 'customer';
   final ImagePicker _picker = ImagePicker();
-
-  final String username = "Rifqi (Customer)";
-  final String email = "rifqi@example.com";
 
   @override
   void initState() {
     super.initState();
     _loadProfilePicture();
+    _loadUserDetails();
+  }
+
+  Future<void> _loadUserDetails() async {
+    final savedDetails = await ApiService.getSavedUserDetails();
+    if (mounted) {
+      setState(() {
+        _username = savedDetails['username']!.isEmpty
+            ? 'Pengguna'
+            : savedDetails['username']!;
+        _email = savedDetails['email']!;
+        _role = savedDetails['role']!;
+      });
+    }
+
+    try {
+      final user = await ApiService.getCurrentUserProfile();
+      if (!mounted) return;
+      setState(() {
+        _username = user['username']?.toString() ?? _username;
+        _email = user['email']?.toString() ?? _email;
+        _role = user['role']?.toString() ?? _role;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Profil memakai data tersimpan: $error')),
+      );
+    }
   }
 
   Future<void> _loadProfilePicture() async {
@@ -69,9 +99,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
       if (succeeded) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Foto profil berhasil diubah'),
-          ),
+          const SnackBar(content: Text('Foto profil berhasil diubah')),
         );
       } else {
         final message =
@@ -92,6 +120,16 @@ class _ProfilePageState extends State<ProfilePage> {
         SnackBar(content: Text('Gagal mengunggah foto profil: $error')),
       );
     }
+  }
+
+  Future<void> _logout() async {
+    await ApiService.logout();
+    if (!mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute<void>(builder: (context) => const LoginPage()),
+      (_) => false,
+    );
   }
 
   @override
@@ -165,7 +203,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    username,
+                    '$_username (${_role == 'admin' ? 'Admin' : 'Customer'})',
                     style: const TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.bold,
@@ -173,10 +211,14 @@ class _ProfilePageState extends State<ProfilePage> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    email,
-                    style: const TextStyle(fontSize: 16, color: Colors.white70),
-                  ),
+                  if (_email.isNotEmpty)
+                    Text(
+                      _email,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        color: Colors.white70,
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -219,13 +261,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Fungsi logout belum disambung'),
-                          ),
-                        );
-                      },
+                      onPressed: _logout,
                     ),
                   ),
                 ],

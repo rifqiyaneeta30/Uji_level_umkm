@@ -72,6 +72,16 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _logout() async {
+    await ApiService.logout();
+    if (!mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute<void>(builder: (context) => const LoginPage()),
+      (_) => false,
+    );
+  }
+
   void _addToCart(Menu menu, {int quantity = 1}) {
     final existingIndex = _cartItems.indexWhere(
       (item) => item.name == menu.name,
@@ -202,15 +212,7 @@ class _HomePageState extends State<HomePage> {
               );
             },
           ),
-          IconButton(
-            icon: const Icon(Icons.logout),
-            onPressed: () {
-              Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(builder: (context) => const LoginPage()),
-              );
-            },
-          ),
+          IconButton(icon: const Icon(Icons.logout), onPressed: _logout),
         ],
       ),
       floatingActionButton: _isAdmin

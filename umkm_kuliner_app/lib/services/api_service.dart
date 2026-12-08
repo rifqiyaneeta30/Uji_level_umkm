@@ -62,6 +62,7 @@ class ApiService {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('token', data['token']);
       await prefs.setString('username', data['user']['username']);
+      await prefs.setString('email', data['user']['email']);
       await prefs.setString(_userIdKey, data['user']['id'].toString());
       await prefs.setString(_userRoleKey, data['user']['role'].toString());
     }
@@ -97,6 +98,52 @@ class ApiService {
   static Future<String?> getCurrentRole() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString(_userRoleKey);
+  }
+
+  static Future<Map<String, String>> getSavedUserDetails() async {
+    final prefs = await SharedPreferences.getInstance();
+    return {
+      'username': prefs.getString('username') ?? '',
+      'email': prefs.getString('email') ?? '',
+      'role': prefs.getString(_userRoleKey) ?? 'customer',
+    };
+  }
+
+  static Future<Map<String, dynamic>> getCurrentUserProfile() async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('token');
+    if (token == null || token.isEmpty) {
+      throw Exception('Sesi login tidak ditemukan.');
+    }
+
+    final response = await http
+        .get(_endpoint('profile'), headers: {'Authorization': 'Bearer $token'})
+        .timeout(_requestTimeout);
+    final body = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode != 200 || body['user'] is! Map) {
+      throw Exception(body['message'] ?? 'Gagal memuat profil akun.');
+    }
+
+    final user = Map<String, dynamic>.from(body['user'] as Map);
+    if (user['username'] != null) {
+      await prefs.setString('username', user['username'].toString());
+    }
+    if (user['email'] != null) {
+      await prefs.setString('email', user['email'].toString());
+    }
+    if (user['role'] != null) {
+      await prefs.setString(_userRoleKey, user['role'].toString());
+    }
+    return user;
+  }
+
+  static Future<void> logout() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('token');
+    await prefs.remove('username');
+    await prefs.remove('email');
+    await prefs.remove(_userIdKey);
+    await prefs.remove(_userRoleKey);
   }
 
   static Future<Map<String, dynamic>> createMenu({
