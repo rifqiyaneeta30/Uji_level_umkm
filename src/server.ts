@@ -41,6 +41,39 @@ const verifyToken = (req: AuthRequest, res: Response, next: NextFunction): any =
     });
 };
 
+const requireAdmin = (req: AuthRequest, res: Response, next: NextFunction): any => {
+    if (req.user?.role !== 'admin') {
+        return res.status(403).json({ message: 'Akses hanya untuk admin!' });
+    }
+    next();
+};
+
+const getMenuInput = (body: any): { name: string; description: string; price: number; categoryId: number } | null => {
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const description = typeof body.description === 'string' ? body.description.trim() : '';
+    const price = Number(body.price);
+    const categoryId = Number(body.category_id);
+
+    if (!name || !Number.isFinite(price) || price < 0 || !Number.isInteger(categoryId) || categoryId <= 0) {
+        return null;
+    }
+
+    return { name, description, price, categoryId };
+};
+
+const uploadMenuImage = async (file?: Express.Multer.File): Promise<string | null> => {
+    if (!file) {
+        return null;
+    }
+
+    const b64 = Buffer.from(file.buffer).toString('base64');
+    const dataURI = `data:${file.mimetype};base64,${b64}`;
+    const uploadResponse = await cloudinary.uploader.upload(dataURI, {
+        folder: 'umkm_menus'
+    });
+    return uploadResponse.secure_url;
+};
+
 app.post('/register', async (req: Request, res: Response): Promise<any> => {
     try {
         const { username, email, password, role } = req.body;
@@ -145,6 +178,91 @@ app.get('/menus', (req: Request, res: Response): any => {
             message: 'Berhasil mengambil semua data menu!',
             data: results
         });
+    });
+});
+
+app.post('/menus', verifyToken, requireAdmin, upload.single('photo'), async (req: AuthRequest, res: Response): Promise<any> => {
+    if (req.file && !req.file.mimetype.startsWith('image/')) {
+        return res.status(400).json({ message: 'File harus berupa gambar!' });
+    }
+
+    try {
+        const menu = getMenuInput(req.body);
+        if (!menu) {
+            return res.status(400).json({ message: 'Nama, harga, atau kategori menu tidak valid!' });
+        }
+
+        const imageUrl = await uploadMenuImage(req.file);
+        const query = 'INSERT INTO menus (name, description, price, category_id, image_url) VALUES (?, ?, ?, ?, ?)';
+        db.query(query, [menu.name, menu.description, menu.price, menu.categoryId, imageUrl], (err, result: any) => {
+            if (err) {
+                return res.status(500).json({ error: err.message });
+            }
+            res.status(201).json({
+                message: 'Menu berhasil ditambahkan!',
+                menuId: result.insertId
+            });
+        });
+    } catch (err: any) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+app.put('/menus/:id', verifyToken, requireAdmin, upload.single('photo'), async (req: AuthRequest, res: Response): Promise<any> => {
+    if (req.file && !req.file.mimetype.startsWith('image/')) {
+        return res.status(400).json({ message: 'File harus berupa gambar!' });
+    }
+
+    try {
+        const menu = getMenuInput(req.body);
+        const menuId = Number(req.params.id);
+        if (!menu || !Number.isInteger(menuId) || menuId <= 0) {
+            return res.status(400).json({ message: 'ID, nama, harga, atau kategori menu tidak valid!' });
+        }
+
+        const imageUrl = await uploadMenuImage(req.file);
+        const query = `
+            UPDATE menus
+            SET name = ?, description = ?, price = ?, category_id = ?, image_url = COALESCE(?, image_url)
+            WHERE id = ?
+        `;
+        db.query(query, [menu.name, menu.description, menu.price, menu.categoryId, imageUrl, menuId], (err, result: any) => {
+            if (err) {
+                return res.status(500).json({ error: err.message });
+            }
+            if (result.affectedRows === 0) {
+                db.query('SELECT id FROM menus WHERE id = ?', [menuId], (checkErr, rows: any) => {
+                    if (checkErr) {
+                        return res.status(500).json({ error: checkErr.message });
+                    }
+                    if (rows.length === 0) {
+                        return res.status(404).json({ message: 'Menu tidak ditemukan!' });
+                    }
+                    res.json({ message: 'Menu berhasil diperbarui!' });
+                });
+                return;
+            }
+            res.json({ message: 'Menu berhasil diperbarui!' });
+        });
+    } catch (err: any) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+app.delete('/menus/:id', verifyToken, requireAdmin, (req: AuthRequest, res: Response): any => {
+    const menuId = Number(req.params.id);
+    if (!Number.isInteger(menuId) || menuId <= 0) {
+        return res.status(400).json({ message: 'ID menu tidak valid!' });
+    }
+
+    db.query('DELETE FROM menus WHERE id = ?', [menuId], (err, result: any) => {
+        if (err) {
+            return res.status(500).json({ error: err.message });
+        }
+        if (result.affectedRows === 0) {
+            return res.status(404).json({ message: 'Menu tidak ditemukan!' });
+        }
+        res.json({ message: 'Menu berhasil dihapus!' });
     });
 });
 

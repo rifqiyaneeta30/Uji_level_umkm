@@ -6,11 +6,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 class ApiService {
   static const String _userIdKey = 'user_id';
   static const String _currentUserId = 'current';
+  static const String _userRoleKey = 'user_role';
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: 'https://uji-level-umkm-26.vercel.app/',
   );
   static const Duration _requestTimeout = Duration(seconds: 15);
+
+  static Uri _endpoint(String path) => Uri.parse(baseUrl).resolve(path);
 
   static Future<Map<String, dynamic>> register(
     String username,
@@ -20,7 +23,7 @@ class ApiService {
   ) async {
     final response = await http
         .post(
-          Uri.parse('$baseUrl/register'),
+          _endpoint('register'),
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode({
             'username': username,
@@ -44,7 +47,7 @@ class ApiService {
   ) async {
     final response = await http
         .post(
-          Uri.parse('$baseUrl/login'),
+          _endpoint('login'),
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode({
             'email': email,
@@ -60,6 +63,7 @@ class ApiService {
       await prefs.setString('token', data['token']);
       await prefs.setString('username', data['user']['username']);
       await prefs.setString(_userIdKey, data['user']['id'].toString());
+      await prefs.setString(_userRoleKey, data['user']['role'].toString());
     }
 
     return {
@@ -69,7 +73,7 @@ class ApiService {
   }
 
   static Future<List<dynamic>> getCategories() async {
-    final response = await http.get(Uri.parse('$baseUrl/categories'));
+    final response = await http.get(_endpoint('categories'));
     if (response.statusCode == 200) {
       final data = jsonDecode(response.body);
       return data['data'];
@@ -78,13 +82,116 @@ class ApiService {
     }
   }
 
+  static Future<List<dynamic>> getMenus() async {
+    final response = await http
+        .get(_endpoint('menus'))
+        .timeout(_requestTimeout);
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body);
+      return data['data'];
+    } else {
+      throw Exception('Gagal memuat menu');
+    }
+  }
+
+  static Future<String?> getCurrentRole() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_userRoleKey);
+  }
+
+  static Future<Map<String, dynamic>> createMenu({
+    required String name,
+    required String description,
+    required int price,
+    required int categoryId,
+    File? imageFile,
+  }) {
+    return _saveMenu(
+      'POST',
+      'menus',
+      name: name,
+      description: description,
+      price: price,
+      categoryId: categoryId,
+      imageFile: imageFile,
+    );
+  }
+
+  static Future<Map<String, dynamic>> updateMenu({
+    required int id,
+    required String name,
+    required String description,
+    required int price,
+    required int categoryId,
+    File? imageFile,
+  }) {
+    return _saveMenu(
+      'PUT',
+      'menus/$id',
+      name: name,
+      description: description,
+      price: price,
+      categoryId: categoryId,
+      imageFile: imageFile,
+    );
+  }
+
+  static Future<Map<String, dynamic>> _saveMenu(
+    String method,
+    String path, {
+    required String name,
+    required String description,
+    required int price,
+    required int categoryId,
+    File? imageFile,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('token');
+    final request = http.MultipartRequest(method, _endpoint(path))
+      ..headers['Authorization'] = 'Bearer $token'
+      ..fields.addAll({
+        'name': name,
+        'description': description,
+        'price': price.toString(),
+        'category_id': categoryId.toString(),
+      });
+
+    if (imageFile != null) {
+      request.files.add(
+        await http.MultipartFile.fromPath('photo', imageFile.path),
+      );
+    }
+
+    final streamedResponse = await request.send().timeout(_requestTimeout);
+    final response = await http.Response.fromStream(streamedResponse);
+    return {
+      'statusCode': response.statusCode,
+      'body': jsonDecode(response.body),
+    };
+  }
+
+  static Future<Map<String, dynamic>> deleteMenu(int id) async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('token');
+    final response = await http
+        .delete(
+          _endpoint('menus/$id'),
+          headers: {'Authorization': 'Bearer $token'},
+        )
+        .timeout(_requestTimeout);
+    return {
+      'statusCode': response.statusCode,
+      'body': jsonDecode(response.body),
+    };
+  }
+
   static Future<Map<String, dynamic>> uploadProfilePhoto(File imageFile) async {
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString('token');
 
     var request = http.MultipartRequest(
       'POST',
-      Uri.parse('$baseUrl/profile/upload-photo'),
+      _endpoint('profile/upload-photo'),
     );
     request.headers['Authorization'] = 'Bearer $token';
     request.files.add(

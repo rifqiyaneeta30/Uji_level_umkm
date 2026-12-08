@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import '../../models/category_model.dart';
+import '../../models/menu_model.dart';
+import '../../services/api_service.dart';
+import '../auth/login_page.dart';
 import '../cart/cart_page.dart';
 import '../profile/profile_page.dart';
-import '../auth/login_page.dart';
 import 'menu_detail_page.dart';
+import 'menu_form_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -12,61 +16,66 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  final List<Map<String, String>> _menuList = [
-    {
-      'name': 'Nasi Goreng Spesial',
-      'category': 'Makanan Berat',
-      'price': 'Rp 20.000',
-      'image':
-          'https://images.unsplash.com/photo-1603133872878-684f208fb84b?auto=format&fit=crop&w=500&q=80',
-      'desc': 'Nasi goreng dengan telor, ayam suwir, dan kerupuk.',
-    },
-    {
-      'name': 'Mie Ayam Bakso',
-      'category': 'Makanan Berat',
-      'price': 'Rp 15.000',
-      'image':
-          'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=500&q=80',
-      'desc': 'Mie kenyal dengan topping ayam gurih dan bakso sapi.',
-    },
-    {
-      'name': 'Es Teh Manis',
-      'category': 'Minuman',
-      'price': 'Rp 5.000',
-      'image':
-          'https://images.unsplash.com/photo-1556679343-c7306c1976bc?auto=format&fit=crop&w=500&q=80',
-      'desc': 'Teh melati segar dengan es batu pilihan.',
-    },
-    {
-      'name': 'Es Jeruk Peras',
-      'category': 'Minuman',
-      'price': 'Rp 7.000',
-      'image':
-          'https://images.unsplash.com/photo-1613478223719-2ab802602423?auto=format&fit=crop&w=500&q=80',
-      'desc': 'Jeruk murni segar diperas langsung dengan es.',
-    },
-    {
-      'name': 'Pisang Goreng Keju',
-      'category': 'Makanan Ringan',
-      'price': 'Rp 10.000',
-      'image':
-          'https://images.unsplash.com/photo-1588776814546-1ffcf47267a5?auto=format&fit=crop&w=500&q=80',
-      'desc': 'Pisang manis crispy bertabur keju melimpah.',
-    },
-  ];
-
-  String _selectedCategory = 'Semua';
+  List<Menu> _menus = [];
+  List<Category> _categories = [];
   final List<CartItem> _cartItems = [];
+  int? _selectedCategoryId;
+  bool _isAdmin = false;
+  bool _isLoading = true;
+  String? _loadError;
 
   int get _cartQuantity =>
       _cartItems.fold(0, (total, item) => total + item.quantity);
 
-  void _addToCart(Map<String, String> menuItem, {int quantity = 1}) {
-    final name = menuItem['name']!;
-    final price = int.parse(
-      menuItem['price']!.replaceAll(RegExp(r'[^0-9]'), ''),
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+
+    try {
+      final results = await Future.wait<Object?>([
+        ApiService.getMenus(),
+        ApiService.getCategories(),
+        ApiService.getCurrentRole(),
+      ]);
+      final menus = (results[0] as List<dynamic>)
+          .map((item) => Menu.fromJson(item as Map<String, dynamic>))
+          .toList();
+      final categories = (results[1] as List<dynamic>)
+          .map((item) => Category.fromJson(item as Map<String, dynamic>))
+          .toList();
+
+      if (!mounted) return;
+      setState(() {
+        _menus = menus;
+        _categories = categories;
+        _isAdmin = results[2] == 'admin';
+        if (_selectedCategoryId != null &&
+            !categories.any((item) => item.id == _selectedCategoryId)) {
+          _selectedCategoryId = null;
+        }
+        _isLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = 'Gagal memuat menu: $error';
+      });
+    }
+  }
+
+  void _addToCart(Menu menu, {int quantity = 1}) {
+    final existingIndex = _cartItems.indexWhere(
+      (item) => item.name == menu.name,
     );
-    final existingIndex = _cartItems.indexWhere((item) => item.name == name);
 
     setState(() {
       if (existingIndex >= 0) {
@@ -74,9 +83,9 @@ class _HomePageState extends State<HomePage> {
       } else {
         _cartItems.add(
           CartItem(
-            name: name,
-            price: price,
-            imageUrl: menuItem['image']!,
+            name: menu.name,
+            price: menu.price,
+            imageUrl: menu.imageUrl,
             quantity: quantity,
           ),
         );
@@ -85,19 +94,75 @@ class _HomePageState extends State<HomePage> {
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('$quantity $name berhasil ditambah ke keranjang!'),
+        content: Text('$quantity ${menu.name} berhasil ditambah ke keranjang!'),
         duration: const Duration(seconds: 1),
         backgroundColor: Colors.green,
       ),
     );
   }
 
+  Future<void> _openMenuForm([Menu? menu]) async {
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute<bool>(builder: (context) => MenuFormPage(menu: menu)),
+    );
+    if (saved == true && mounted) {
+      await _loadData();
+    }
+  }
+
+  Future<void> _deleteMenu(Menu menu) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Hapus menu?'),
+        content: Text('Menu "${menu.name}" akan dihapus.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Hapus', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final response = await ApiService.deleteMenu(menu.id);
+      if (!mounted) return;
+      if (response['statusCode'] == 200) {
+        setState(() {
+          _menus.removeWhere((item) => item.id == menu.id);
+        });
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Menu berhasil dihapus')));
+      } else {
+        final body = response['body'] as Map<String, dynamic>;
+        final message =
+            body['message'] ?? body['error'] ?? 'Gagal menghapus menu.';
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(message.toString())));
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Gagal menghapus menu: $error')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final filteredMenu = _selectedCategory == 'Semua'
-        ? _menuList
-        : _menuList
-              .where((item) => item['category'] == _selectedCategory)
+    final filteredMenus = _selectedCategoryId == null
+        ? _menus
+        : _menus
+              .where((menu) => menu.categoryId == _selectedCategoryId)
               .toList();
 
     return Scaffold(
@@ -125,9 +190,7 @@ class _HomePageState extends State<HomePage> {
                   builder: (context) => CartPage(cartItems: _cartItems),
                 ),
               );
-              if (mounted) {
-                setState(() {});
-              }
+              if (mounted) setState(() {});
             },
           ),
           IconButton(
@@ -139,7 +202,6 @@ class _HomePageState extends State<HomePage> {
               );
             },
           ),
-
           IconButton(
             icon: const Icon(Icons.logout),
             onPressed: () {
@@ -151,6 +213,13 @@ class _HomePageState extends State<HomePage> {
           ),
         ],
       ),
+      floatingActionButton: _isAdmin
+          ? FloatingActionButton(
+              tooltip: 'Tambah menu',
+              onPressed: () => _openMenuForm(),
+              child: const Icon(Icons.add),
+            )
+          : null,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -164,15 +233,15 @@ class _HomePageState extends State<HomePage> {
                 bottomRight: Radius.circular(24),
               ),
             ),
-            child: Column(
+            child: const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Mau pesen apa?',
                   style: TextStyle(color: Colors.white70, fontSize: 14),
                 ),
-                const SizedBox(height: 4),
-                const Text(
+                SizedBox(height: 4),
+                Text(
                   'Pilih menu favoritmu di bawah',
                   style: TextStyle(
                     color: Colors.white,
@@ -184,145 +253,234 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
           const SizedBox(height: 16),
-
           SizedBox(
             height: 40,
             child: ListView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              children: ['Semua', 'Makanan Berat', 'Makanan Ringan', 'Minuman']
-                  .map((category) {
-                    bool isSelected = _selectedCategory == category;
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(category),
-                        selected: isSelected,
-                        selectedColor: Colors.blue,
-                        labelStyle: TextStyle(
-                          color: isSelected ? Colors.white : Colors.black87,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        backgroundColor: Colors.white,
-                        onSelected: (selected) {
-                          setState(() {
-                            _selectedCategory = category;
-                          });
-                        },
-                      ),
-                    );
-                  })
-                  .toList(),
+              children: [
+                _categoryChip(null, 'Semua'),
+                ..._categories.map(
+                  (category) => _categoryChip(category.id, category.name),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 16),
-
           Expanded(
-            child: GridView.builder(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                childAspectRatio: 0.75,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-              ),
-              itemCount: filteredMenu.length,
-              itemBuilder: (context, index) {
-                final item = filteredMenu[index];
-                return GestureDetector(
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => MenuDetailPage(
-                          menu: item,
-                          onAddToCart: (quantity) =>
-                              _addToCart(item, quantity: quantity),
-                        ),
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : _loadError != null
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(_loadError!, textAlign: TextAlign.center),
+                          const SizedBox(height: 12),
+                          ElevatedButton(
+                            onPressed: _loadData,
+                            child: const Text('Coba lagi'),
+                          ),
+                        ],
                       ),
-                    );
-                  },
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.grey.withValues(alpha: 0.1),
-                          spreadRadius: 2,
-                          blurRadius: 5,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        ClipRRect(
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(16),
-                          ),
-                          child: Image.network(
-                            item['image']!,
-                            height: 110,
-                            width: double.infinity,
-                            fit: BoxFit.cover,
-                          ),
+                  )
+                : filteredMenus.isEmpty
+                ? const Center(child: Text('Belum ada menu untuk ditampilkan.'))
+                : GridView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          childAspectRatio: 0.75,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
                         ),
-                        Padding(
-                          padding: const EdgeInsets.all(10),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                item['name']!,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                item['price']!,
-                                style: const TextStyle(
-                                  color: Colors.blue,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              SizedBox(
-                                width: double.infinity,
-                                height: 32,
-                                child: ElevatedButton(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.blue,
-                                    foregroundColor: Colors.white,
-                                    padding: EdgeInsets.zero,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                  ),
-                                  onPressed: () => _addToCart(item),
-                                  child: const Text(
-                                    'Pesan',
-                                    style: TextStyle(fontSize: 12),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
+                    itemCount: filteredMenus.length,
+                    itemBuilder: (context, index) {
+                      final menu = filteredMenus[index];
+                      return _menuCard(menu);
+                    },
                   ),
-                );
-              },
-            ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _categoryChip(int? categoryId, String label) {
+    final selected = _selectedCategoryId == categoryId;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        selectedColor: Colors.blue,
+        labelStyle: TextStyle(
+          color: selected ? Colors.white : Colors.black87,
+          fontWeight: FontWeight.bold,
+        ),
+        backgroundColor: Colors.white,
+        onSelected: (_) {
+          setState(() {
+            _selectedCategoryId = categoryId;
+          });
+        },
+      ),
+    );
+  }
+
+  Widget _menuCard(Menu menu) {
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (context) => MenuDetailPage(
+              menu: menu.toDetailMap(),
+              onAddToCart: (quantity) => _addToCart(menu, quantity: quantity),
+            ),
+          ),
+        );
+      },
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.grey.withValues(alpha: 0.1),
+              spreadRadius: 2,
+              blurRadius: 5,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(16),
+              ),
+              child: Stack(
+                children: [
+                  Image.network(
+                    menu.imageUrl,
+                    height: 110,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => Container(
+                      height: 110,
+                      color: Colors.grey[200],
+                      child: const Center(
+                        child: Icon(
+                          Icons.image_not_supported_outlined,
+                          color: Colors.grey,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (_isAdmin)
+                    Positioned(
+                      top: 4,
+                      right: 4,
+                      child: Row(
+                        children: [
+                          _adminMenuAction(
+                            icon: Icons.edit,
+                            label: 'Edit menu',
+                            onPressed: () => _openMenuForm(menu),
+                          ),
+                          const SizedBox(width: 4),
+                          _adminMenuAction(
+                            icon: Icons.delete_outline,
+                            label: 'Hapus menu',
+                            onPressed: () => _deleteMenu(menu),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    menu.name,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    menu.categoryName,
+                    style: const TextStyle(fontSize: 11, color: Colors.grey),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Rp ${menu.price}',
+                    style: const TextStyle(
+                      color: Colors.blue,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 32,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.blue,
+                        foregroundColor: Colors.white,
+                        padding: EdgeInsets.zero,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      onPressed: () => _addToCart(menu),
+                      child: const Text(
+                        'Pesan',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _adminMenuAction({
+    required IconData icon,
+    required String label,
+    required VoidCallback onPressed,
+  }) {
+    return Material(
+      color: Colors.white.withValues(alpha: 0.9),
+      shape: const CircleBorder(),
+      child: IconButton(
+        tooltip: label,
+        onPressed: onPressed,
+        icon: Icon(icon, size: 18),
+        color: Colors.blueGrey,
+        constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+        padding: EdgeInsets.zero,
+        visualDensity: VisualDensity.compact,
       ),
     );
   }
